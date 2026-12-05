@@ -1,0 +1,9 @@
+{
+  "version": "1.6",
+  "build": 12,
+  "commit": "4491522",
+  "date": "2026-12-05T23:54Z",
+  "notes": [
+    "Manuscript Studio sign-in works without the Firebase fix: tap Sign in with Google and pick your account"
+  ]
+}
