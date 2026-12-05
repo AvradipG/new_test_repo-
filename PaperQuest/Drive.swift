@@ -124,6 +124,54 @@ final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         }
     }
 
+    /// Google client for Manuscript Studio: an iOS client in the studio's own Firebase project (181489801873, the one
+    /// Agent Board for iPhone uses), so Firebase accepts its ID tokens with no safelist step in the Firebase console.
+    var studioClientID: String? {
+        let built = Bundle.main.object(forInfoDictionaryKey: "PQStudioGoogleClientID") as? String ?? ""
+        return built.hasSuffix(".apps.googleusercontent.com") ? built : nil
+    }
+
+    /// One-time Google sign-in with the studio client, only to get a Google ID token for Firebase. Nothing is kept:
+    /// Firebase's own refresh token keeps Manuscript Studio signed in. The Drive sign-in above is not touched.
+    func studioIDToken() async throws -> String {
+        guard let clientID = studioClientID else { throw DriveError(message: "This build has no Manuscript Studio Google client ID.") }
+        let (scheme, redirectURI) = redirect(clientID)
+        let verifier = Self.randomURLSafe(48)
+        let state = Self.randomURLSafe(24)
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
+        var c = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+        var items: [URLQueryItem] = [
+            .init(name: "client_id", value: clientID), .init(name: "redirect_uri", value: redirectURI),
+            .init(name: "response_type", value: "code"), .init(name: "scope", value: "openid email profile"),
+            .init(name: "state", value: state),
+            .init(name: "code_challenge", value: challenge), .init(name: "code_challenge_method", value: "S256"),
+            .init(name: "prompt", value: "select_account"),
+        ]
+        if let email { items.append(.init(name: "login_hint", value: email)) }
+        c.queryItems = items
+        let callback: URL = try await withCheckedThrowingContinuation { cont in
+            let s = ASWebAuthenticationSession(url: c.url!, callbackURLScheme: scheme) { url, error in
+                if let url { cont.resume(returning: url) } else { cont.resume(throwing: error ?? DriveError(message: "Sign-in was cancelled.")) }
+            }
+            s.presentationContextProvider = self
+            s.prefersEphemeralWebBrowserSession = false
+            session = s
+            s.start()
+        }
+        let back = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard back.first(where: { $0.name == "state" })?.value == state,
+              let code = back.first(where: { $0.name == "code" })?.value else {
+            let why = back.first(where: { $0.name == "error" })?.value ?? "no sign-in code"
+            throw DriveError(message: "Google didn't finish the sign-in (\(why)).")
+        }
+        let json = try await tokenRequest([
+            "code": code, "client_id": clientID, "redirect_uri": redirectURI,
+            "grant_type": "authorization_code", "code_verifier": verifier,
+        ], signOutOnInvalidGrant: false)
+        guard let idToken = json["id_token"] as? String else { throw DriveError(message: "Google didn't return an ID token.") }
+        return idToken
+    }
+
     func signOut() {
         Keychain.set(nil, for: Self.refreshKey)
         Keychain.set(nil, for: Self.emailKey)
@@ -162,7 +210,7 @@ final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         expiry = Date().addingTimeInterval((json["expires_in"] as? Double) ?? 3000)
     }
 
-    private func tokenRequest(_ form: [String: String]) async throws -> [String: Any] {
+    private func tokenRequest(_ form: [String: String], signOutOnInvalidGrant: Bool = true) async throws -> [String: Any] {
         var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -173,7 +221,7 @@ final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         let (data, resp) = try await URLSession.shared.data(for: req)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            if json["error"] as? String == "invalid_grant" { signOut() }
+            if signOutOnInvalidGrant, json["error"] as? String == "invalid_grant" { signOut() }
             throw DriveError(message: "Google sign-in failed: \(json["error_description"] ?? json["error"] ?? "unknown error"). Sign in again in Settings.")
         }
         return json

@@ -3,6 +3,9 @@
 Newest first. The first section's bullet points are shown in the app's update banner,
 so write them for the person using the app.
 
+## 1.6
+- Manuscript Studio sign-in works without the Firebase fix: tap Sign in with Google and pick your account
+
 ## 1.5
 - The app opens on your papers: Write, Read or Ask AI on each one, start a new paper, or add one from a file
 - Tabs are now Papers, Write, Ask, Progress and Settings; checklists live under Progress

@@ -22,6 +22,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         PQGitCommit: $(PQ_GIT_COMMIT)
         PQGoogleClientID: $(PQ_GOOGLE_CLIENT_ID)
+        PQStudioGoogleClientID: $(PQ_STUDIO_GOOGLE_CLIENT_ID)
         UILaunchScreen: {}
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -34,9 +35,12 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.5"
+        MARKETING_VERSION: "1.6"
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PQ_GIT_COMMIT: dev
         # Same Google sign-in as Crystal Bowl and Tidy Atlas; override with the repository variable GOOGLE_IOS_CLIENT_ID_PAPER.
         PQ_GOOGLE_CLIENT_ID: "60541649934-sfas6f95kuv4jsr323f81bc99imtp60e.apps.googleusercontent.com"
+        # Manuscript Studio sign-in: iOS client in the studio's own Firebase project (181489801873, same as Agent Board),
+        # so Firebase accepts it without a safelist entry.
+        PQ_STUDIO_GOOGLE_CLIENT_ID: "181489801873-rk5rrgnv9980hdufoiddfj1h1s8qbcaf.apps.googleusercontent.com"

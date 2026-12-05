@@ -355,7 +355,7 @@ struct ManuscriptView: View {
 
 /// Shown when Firebase refuses the Google token from this app's sign-in client: a one-time setting in Firebase.
 struct SafelistHelp: View {
-    let clientID = GoogleAuth.shared.clientID ?? ""
+    let clientID = GoogleAuth.shared.studioClientID ?? GoogleAuth.shared.clientID ?? ""
     @State private var copied = false
     @Environment(\.openURL) private var openURL
     static let console = URL(string: "https://console.firebase.google.com/project/project-ed65bb90-aac3-42cd-b77/authentication/providers")!

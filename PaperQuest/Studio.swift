@@ -99,7 +99,7 @@ final class StudioSession: ObservableObject {
 
     // MARK: Sign-in
 
-    /// Google sign-in (the same one as Drive) → Firebase sign-in with that Google account.
+    /// Google sign-in with the studio client (Drive client as fallback) → Firebase sign-in with that Google account.
     func signIn() async {
         busy = true
         status = nil
@@ -107,22 +107,30 @@ final class StudioSession: ObservableObject {
         defer { busy = false }
         var step = "Google sign-in"
         do {
-            if !GoogleAuth.shared.isSignedIn { try await GoogleAuth.shared.signIn() }
             step = "reading Manuscript Studio's settings"
             let c = try await config()
-            step = "getting the Google token"
-            let googleID = try await GoogleAuth.shared.idToken()
-            step = "Firebase sign-in"
             var json: [String: Any]
-            do {
+            if GoogleAuth.shared.studioClientID != nil {
+                // Google client from the studio's own Firebase project: accepted without any Firebase console change.
+                step = "Google sign-in"
+                let googleID = try await GoogleAuth.shared.studioIDToken()
+                step = "Firebase sign-in"
                 json = try await signInWithIdp(c, postBody: "id_token=\(googleID)&providerId=google.com")
-            } catch let e as StudioError where e.message.contains("INVALID_IDP_RESPONSE") || e.message.contains("audience") {
-                let access = try await GoogleAuth.shared.currentAccessToken()
+            } else {
+                if !GoogleAuth.shared.isSignedIn { try await GoogleAuth.shared.signIn() }
+                step = "getting the Google token"
+                let googleID = try await GoogleAuth.shared.idToken()
+                step = "Firebase sign-in"
                 do {
-                    json = try await signInWithIdp(c, postBody: "access_token=\(access)&providerId=google.com")
-                } catch {
-                    needsSafelist = true
-                    throw e
+                    json = try await signInWithIdp(c, postBody: "id_token=\(googleID)&providerId=google.com")
+                } catch let e as StudioError where e.message.contains("INVALID_IDP_RESPONSE") || e.message.contains("audience") {
+                    let access = try await GoogleAuth.shared.currentAccessToken()
+                    do {
+                        json = try await signInWithIdp(c, postBody: "access_token=\(access)&providerId=google.com")
+                    } catch {
+                        needsSafelist = true
+                        throw e
+                    }
                 }
             }
             try store(json, refreshField: "refreshToken", idField: "idToken", expiresField: "expiresIn")
